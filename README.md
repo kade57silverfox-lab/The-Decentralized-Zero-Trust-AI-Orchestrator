@@ -1,40 +1,96 @@
-# The Decentralized, Zero-Trust AI Orchestrator
+# The Decentralized Zero-Trust AI Orchestrator
 
-A high-performance, peer-to-peer decentralized orchestration engine for autonomous AI workloads. Built with a memory-safe Rust/gRPC backend, it features end-to-end mTLS zero-trust security, local RocksDB caching, and a real-time Next.js network topology telemetry dashboard.
+A production-grade, zero-trust AI task orchestration system built in Rust, Python, and TypeScript.
 
----
+## Architecture
+## Features
 
-## ⚡ Core Pillars & Role Architecture
+- Zero-trust security � mTLS 1.3 + bearer token authentication on every request
+- gRPC service with 3 endpoints: node registration, telemetry streaming, task dispatch
+- Worker node registry with round-robin load balancing
+- WASM sandbox execution via wasmtime � fully isolated per-task
+- NestJS management dashboard with real-time WebSocket updates
+- Python mock AI agent client for testing
 
-This project serves as a comprehensive, production-ready implementation demonstrating advanced expertise across multiple technical disciplines:
+## Project Structure
+## Prerequisites
 
-*   **Systems Programming (Software Engineer):** Highly concurrent, memory-safe backend engine written in Rust utilizing the `tokio` async runtime for low-latency task distribution.
-*   **Cybersecurity & Cryptography:** Zero-Trust network access architecture enforcing Mutual TLS 1.3 (`rustls`), dynamic cryptographic identity mapping via SPIFFE/SPIRE, and end-to-end encrypted task payloads.
-*   **Full-Stack & UI/UX Engineering:** Real-time visual node topology layout and security status panel built using Next.js, TypeScript, and React Flow.
-*   **Data Analytics & Telemetry:** High-frequency, time-series telemetry data collection tracking network throughput, node latency, and resource utilization aggregated via ClickHouse/TimescaleDB.
-*   **DevOps & Infrastructure (IT Support):** Hardened, multi-stage "distroless" Docker container setups and localized Kubernetes (K3s) infrastructure manifests for predictable, automated node provisioning.
+- Rust (cargo)
+- Python 3 + grpcio-tools
+- Node.js + npm
+- OpenSSL (for cert generation)
 
----
+## Setup
 
-## 🏗️ System Architecture
+### 1. Generate TLS certificates
 
-```text
-       [ Next.js Management Dashboard ]
-                      │
-            (gRPC-Web / WebSockets)
-                      │
-                      ▼
-        ┌───────────────────────────┐
-        │  Orchestration Node (GW)  │ ◄───┐
-        └───────────────────────────┘     │
-             │                 │          │  mTLS 1.3
-          (gRPC)            (gRPC)        │  Encrypted
-             │                 │          │  P2P Mesh
-             ▼                 ▼          │
-      ┌─────────────┐   ┌─────────────┐   │
-      │ Worker Node │   │ Worker Node │ ──┘
-      └─────────────┘   └─────────────┘
-             │                 │
-       (Wasm Sandbox)    (Wasm Sandbox)
-             ▼                 ▼
-       [ AI Agent ]      [ AI Agent ]
+`ash
+mkdir certs && cd certs
+openssl req -x509 -newkey rsa:4096 -days 365 -nodes -keyout ca.key -out ca.pem -subj "/CN=orchestrator-ca"
+openssl req -newkey rsa:4096 -nodes -keyout server.key -out server.csr -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out server.pem -days 365 -copy_extensions copy
+openssl req -newkey rsa:4096 -nodes -keyout client.key -out client.csr -subj "/CN=worker-node-1"
+openssl x509 -req -in client.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out client.pem -days 365
+cd ..
+`
+
+### 2. Build Rust binaries
+
+`ash
+cargo build
+`
+
+### 3. Install dashboard dependencies
+
+`ash
+cd dashboard && npm install && cd ..
+`
+
+### 4. Generate Python stubs
+
+`ash
+python -m grpc_tools.protoc --proto_path=proto --python_out=. --grpc_python_out=. proto/orchestrator.proto
+`
+
+## Running
+
+Open 4 separate terminals:
+
+**Terminal 1 � Orchestrator:**
+`ash
+cargo run --bin decentralized-zero-trust-orchestrator
+`
+
+**Terminal 2 � Worker Node:**
+`ash
+cargo run --bin worker -- 50052 https://localhost:50051
+`
+
+**Terminal 3 � Dashboard:**
+`ash
+cd dashboard && npm start
+`
+
+**Terminal 4 � Python client (optional):**
+`ash
+python client.py
+`
+
+Then open http://localhost:3000 in your browser.
+
+## Security Model
+
+- Transport layer: mTLS 1.3 � all peers must present a certificate signed by the trusted CA
+- Application layer: bearer token interceptor on every gRPC request
+- Execution layer: WASM sandbox via wasmtime � tasks cannot access filesystem, network, or memory outside their sandbox
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Orchestrator | Rust, tonic, wasmtime |
+| Worker | Rust, tonic, wasmtime |
+| Dashboard | NestJS, Socket.io, TypeScript |
+| Client | Python, grpcio |
+| Transport | gRPC, mTLS 1.3 |
+| Execution | WebAssembly (wasmtime) |
