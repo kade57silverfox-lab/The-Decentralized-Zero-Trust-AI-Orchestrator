@@ -2,22 +2,23 @@ syntax = "proto3";
 
 package orchestrator;
 
-// The core service handling zero-trust node coordination and AI task routing
+// External-facing orchestration service (mTLS + bearer token)
 service OrchestratorService {
-  // Enforces mTLS identity mapping and registers a peer node into the mesh
   rpc RegisterNode (NodeIdentity) returns (RegistrationResponse);
-
-  // Streams real-time performance and threat metrics from a node to the dashboard
   rpc StreamTelemetry (stream TelemetryPackage) returns (TelemetryAcknowledgement);
-
-  // Securely dispatches an AI execution workload to an isolated agent node
   rpc DispatchTask (TaskPayload) returns (TaskResult);
+}
+
+// Internal worker service (plain HTTP/2, internal mesh only)
+service WorkerService {
+  rpc ExecuteTask (TaskPayload) returns (TaskResult);
 }
 
 message NodeIdentity {
   string node_id = 1;
   string security_clearance_level = 2;
   int64 timestamp = 3;
+  string node_address = 4; // e.g. "127.0.0.1:50052" — used for task routing
 }
 
 message RegistrationResponse {
@@ -32,7 +33,7 @@ message TelemetryPackage {
   double memory_usage_mb = 3;
   double network_latency_ms = 4;
   uint64 packets_processed = 5;
-  string health_status = 6; // e.g., "HEALTHY", "SUSPICIOUS", "COMPROMISED"
+  string health_status = 6;
 }
 
 message TelemetryAcknowledgement {
@@ -42,9 +43,9 @@ message TelemetryAcknowledgement {
 
 message TaskPayload {
   string task_id = 1;
-  string required_model_type = 2; // e.g., "llama3", "phi3"
-  bytes encrypted_instructions = 3; // AES-256 encrypted payload
-  bytes cryptographic_signature = 4; // Verification signature
+  string required_model_type = 2;
+  bytes encrypted_instructions = 3;
+  bytes cryptographic_signature = 4;
 }
 
 message TaskResult {

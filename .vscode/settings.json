@@ -1,0 +1,11 @@
+{
+  "files.exclude": {
+    "**/target/**": true,
+    "**/.cargo/**": true
+  },
+  "search.exclude": {
+    "**/target/**": true
+  },
+  "typescript.tsdk": "dashboard/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Zero-Trust AI Orchestrator Dashboard</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Courier New', monospace; background: #0a0a0f; color: #00ff88; min-height: 100vh; padding: 24px; }
+    h1 { font-size: 1.4rem; letter-spacing: 2px; border-bottom: 1px solid #00ff8844; padding-bottom: 12px; margin-bottom: 24px; color: #00ffcc; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .panel { background: #0f0f1a; border: 1px solid #00ff8833; border-radius: 8px; padding: 20px; }
+    .panel h2 { font-size: 0.85rem; letter-spacing: 1px; color: #00ffcc; margin-bottom: 16px; text-transform: uppercase; }
+    input { background: #1a1a2e; border: 1px solid #00ff8844; color: #00ff88; padding: 8px 12px; border-radius: 4px; font-family: inherit; font-size: 0.85rem; width: 100%; margin-bottom: 8px; }
+    button { background: #00ff8822; border: 1px solid #00ff88; color: #00ff88; padding: 8px 16px; border-radius: 4px; font-family: inherit; font-size: 0.85rem; cursor: pointer; width: 100%; margin-top: 4px; }
+    button:hover { background: #00ff8844; }
+    .log { background: #050508; border: 1px solid #00ff8822; border-radius: 4px; padding: 12px; height: 220px; overflow-y: auto; font-size: 0.78rem; line-height: 1.6; }
+    .entry { border-bottom: 1px solid #00ff8811; padding: 2px 0; }
+    .entry.success { color: #00ff88; }
+    .entry.error { color: #ff4466; }
+    .entry.info { color: #44aaff; }
+    .status-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; font-size: 0.8rem; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #ff4466; }
+    .dot.connected { background: #00ff88; }
+  </style>
+</head>
+<body>
+<h1>ZERO-TRUST AI ORCHESTRATOR - MANAGEMENT DASHBOARD</h1>
+<div class="status-bar">
+  <div class="dot" id="statusDot"></div>
+  <span id="statusText">Connecting...</span>
+</div>
+<div class="grid">
+  <div class="panel">
+    <h2>Node Registration</h2>
+    <input id="nodeIdInput" type="text" value="edge-node-az-01" />
+    <button onclick="registerNode()">Register Node</button>
+    <div class="log" id="registerLog"></div>
+  </div>
+  <div class="panel">
+    <h2>Task Dispatch</h2>
+    <input id="taskIdInput" type="text" value="task-001" />
+    <input id="modelInput" type="text" value="llama3" />
+    <button onclick="dispatchTask()">Dispatch WASM Task</button>
+    <div class="log" id="taskLog"></div>
+  </div>
+  <div class="panel">
+    <h2>Telemetry Stream</h2>
+    <button onclick="streamTelemetry()">Start Telemetry Stream</button>
+    <div class="log" id="telemetryLog"></div>
+  </div>
+  <div class="panel">
+    <h2>Live Event Log</h2>
+    <div class="log" id="eventLog"></div>
+  </div>
+</div>
+<script>
+  const socket = io();
+  socket.on('connect', () => {
+    document.getElementById('statusDot').classList.add('connected');
+    document.getElementById('statusText').textContent = 'Connected — socket: ' + socket.id;
+    log('eventLog', 'Dashboard connected.', 'success');
+  });
+  socket.on('disconnect', () => {
+    document.getElementById('statusDot').classList.remove('connected');
+    document.getElementById('statusText').textContent = 'Disconnected.';
+  });
+  function log(id, text, type) {
+    const el = document.getElementById(id);
+    const d = document.createElement('div');
+    d.className = 'entry ' + (type || 'info');
+    d.textContent = '[' + new Date().toLocaleTimeString() + '] ' + text;
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+  }
+  function registerNode() {
+    const nodeId = document.getElementById('nodeIdInput').value;
+    log('registerLog', 'Registering: ' + nodeId, 'info');
+    socket.emit('register_node', { node_id: nodeId });
+  }
+  socket.on('node_registered', (res) => {
+    if (res.success) {
+      log('registerLog', 'Registered! Token: ' + res.data.session_token + ' Cluster: ' + res.data.assigned_cluster_routing_id, 'success');
+      log('eventLog', 'Node registered. Cluster: ' + res.data.assigned_cluster_routing_id, 'success');
+    } else {
+      log('registerLog', 'Error: ' + res.error, 'error');
+    }
+  });
+  function dispatchTask() {
+    const taskId = document.getElementById('taskIdInput').value;
+    const modelType = document.getElementById('modelInput').value;
+    log('taskLog', 'Dispatching: ' + taskId, 'info');
+    socket.emit('dispatch_task', { task_id: taskId, model_type: modelType });
+  }
+  socket.on('task_result', (res) => {
+    if (res.success) {
+      log('taskLog', 'Done! By: ' + res.data.executing_node_id + ' WASM output: ' + res.data.wasm_output, 'success');
+      log('eventLog', 'Task done. WASM output: ' + res.data.wasm_output, 'success');
+    } else {
+      log('taskLog', 'Error: ' + res.error, 'error');
+    }
+  });
+  function streamTelemetry() {
+    log('telemetryLog', 'Starting stream...', 'info');
+    socket.emit('stream_telemetry');
+  }
+  socket.on('telemetry_packet', (pkg) => {
+    log('telemetryLog', pkg.node_id + ' CPU:' + pkg.cpu_utilization + '% MEM:' + pkg.memory_usage_mb + 'MB ' + pkg.health_status, 'info');
+  });
+  socket.on('telemetry_done', (ack) => {
+    log('telemetryLog', 'Stream done. Delivery: ' + ack.delivery_success, 'success');
+  });
+</script>
+</body>
+</html>
